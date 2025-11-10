@@ -1,19 +1,16 @@
-// === Constants ===
 const BASE = "https://fsa-crud-2aa9294fe819.herokuapp.com/api";
-const COHORT = ""; // Make sure to change this!
-const API = BASE + COHORT;
+const COHORT = "510-ftb-et-web-ft";
+const API = `${BASE}/${COHORT}`;
 
-// === State ===
 let parties = [];
 let selectedParty;
 let rsvps = [];
 let guests = [];
 
-/** Updates state with all parties from the API */
 async function getParties() {
   try {
-    const response = await fetch(API + "/events");
-    const result = await response.json();
+    const res = await fetch(`${API}/events`);
+    const result = await res.json();
     parties = result.data;
     render();
   } catch (e) {
@@ -21,11 +18,10 @@ async function getParties() {
   }
 }
 
-/** Updates state with a single party from the API */
 async function getParty(id) {
   try {
-    const response = await fetch(API + "/events/" + id);
-    const result = await response.json();
+    const res = await fetch(`${API}/events/${id}`);
+    const result = await res.json();
     selectedParty = result.data;
     render();
   } catch (e) {
@@ -33,11 +29,10 @@ async function getParty(id) {
   }
 }
 
-/** Updates state with all RSVPs from the API */
 async function getRsvps() {
   try {
-    const response = await fetch(API + "/rsvps");
-    const result = await response.json();
+    const res = await fetch(`${API}/rsvps`);
+    const result = await res.json();
     rsvps = result.data;
     render();
   } catch (e) {
@@ -45,11 +40,10 @@ async function getRsvps() {
   }
 }
 
-/** Updates state with all guests from the API */
 async function getGuests() {
   try {
-    const response = await fetch(API + "/guests");
-    const result = await response.json();
+    const res = await fetch(`${API}/guests`);
+    const result = await res.json();
     guests = result.data;
     render();
   } catch (e) {
@@ -57,35 +51,63 @@ async function getGuests() {
   }
 }
 
-// === Components ===
+async function newParty(party) {
+  try {
+    await fetch(`${API}/events`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(party),
+    });
+    await getParties();
+  } catch (e) {
+    console.error(e);
+  }
+}
 
-/** Party name that shows more details about the party when clicked */
+async function removeParty(id) {
+  try {
+    await fetch(`${API}/events/${id}`, { method: "DELETE" });
+    selectedParty = undefined;
+    await getParties();
+  } catch (e) {
+    console.error(e);
+  }
+}
+
 function PartyListItem(party) {
   const $li = document.createElement("li");
-
-  if (party.id === selectedParty?.id) {
-    $li.classList.add("selected");
-  }
-
-  $li.innerHTML = `
-    <a href="#selected">${party.name}</a>
-  `;
+  if (party.id === selectedParty?.id) $li.classList.add("selected");
+  $li.textContent = party.name;
   $li.addEventListener("click", () => getParty(party.id));
   return $li;
 }
 
-/** A list of names of all parties */
 function PartyList() {
   const $ul = document.createElement("ul");
   $ul.classList.add("parties");
-
-  const $parties = parties.map(PartyListItem);
-  $ul.replaceChildren(...$parties);
-
+  const $items = parties.map(PartyListItem);
+  $ul.replaceChildren(...$items);
   return $ul;
 }
 
-/** Detailed information about the selected party */
+function GuestList() {
+  const $ul = document.createElement("ul");
+  const guestsAtParty = guests.filter((guest) =>
+    rsvps.find(
+      (rsvp) => rsvp.guestId === guest.id && rsvp.eventId === selectedParty?.id
+    )
+  );
+
+  const $items = guestsAtParty.map((guest) => {
+    const $li = document.createElement("li");
+    $li.textContent = guest.name;
+    return $li;
+  });
+
+  $ul.replaceChildren(...$items);
+  return $ul;
+}
+
 function SelectedParty() {
   if (!selectedParty) {
     const $p = document.createElement("p");
@@ -93,60 +115,88 @@ function SelectedParty() {
     return $p;
   }
 
-  const $party = document.createElement("section");
-  $party.innerHTML = `
-    <h3>${selectedParty.name} #${selectedParty.id}</h3>
-    <time datetime="${selectedParty.date}">
-      ${selectedParty.date.slice(0, 10)}
-    </time>
-    <address>${selectedParty.location}</address>
-    <p>${selectedParty.description}</p>
-    <GuestList></GuestList>
+  const $section = document.createElement("section");
+
+  const $title = document.createElement("h3");
+  $title.textContent = `${selectedParty.name} #${selectedParty.id}`;
+
+  const $date = document.createElement("time");
+  $date.dateTime = selectedParty.date;
+  $date.textContent = selectedParty.date.slice(0, 10);
+
+  const $location = document.createElement("address");
+  $location.textContent = selectedParty.location;
+
+  const $desc = document.createElement("p");
+  $desc.textContent = selectedParty.description;
+
+  const $guests = GuestList();
+
+  const $delete = document.createElement("button");
+  $delete.textContent = "Delete Party";
+  $delete.addEventListener("click", () => removeParty(selectedParty.id));
+
+  $section.append($title, $date, $location, $desc, $guests, $delete);
+  return $section;
+}
+
+function NewPartyForm() {
+  const $form = document.createElement("form");
+
+  $form.innerHTML = `
+    <label>
+      Name
+      <input name="name" required />
+    </label>
+    <label>
+      Description
+      <input name="description" required />
+    </label>
+    <label>
+      Date
+      <input name="date" type="date" required />
+    </label>
+    <label>
+      Location
+      <input name="location" required />
+    </label>
+    <button>Add Party</button>
   `;
-  $party.querySelector("GuestList").replaceWith(GuestList());
 
-  return $party;
-}
-
-/** List of guests attending the selected party */
-function GuestList() {
-  const $ul = document.createElement("ul");
-  const guestsAtParty = guests.filter((guest) =>
-    rsvps.find(
-      (rsvp) => rsvp.guestId === guest.id && rsvp.eventId === selectedParty.id
-    )
-  );
-
-  // Simple components can also be created anonymously:
-  const $guests = guestsAtParty.map((guest) => {
-    const $guest = document.createElement("li");
-    $guest.textContent = guest.name;
-    return $guest;
+  $form.addEventListener("submit", (e) => {
+    e.preventDefault();
+    const data = new FormData($form);
+    const date = new Date(data.get("date")).toISOString();
+    newParty({
+      name: data.get("name"),
+      description: data.get("description"),
+      date,
+      location: data.get("location"),
+    });
+    $form.reset();
   });
-  $ul.replaceChildren(...$guests);
 
-  return $ul;
+  return $form;
 }
 
-// === Render ===
 function render() {
   const $app = document.querySelector("#app");
-  $app.innerHTML = `
-    <h1>Party Planner</h1>
+  $app.innerHTML = `<h1>Party Planner</h1>
     <main>
-      <section>
+      <section id="party-list">
         <h2>Upcoming Parties</h2>
-        <PartyList></PartyList>
       </section>
       <section id="selected">
         <h2>Party Details</h2>
-        <SelectedParty></SelectedParty>
       </section>
-    </main>
-  `;
+      <section id="new-party">
+        <h2>New Party</h2>
+      </section>
+    </main>`;
 
-  $app.querySelector("PartyList").replaceWith(PartyList());
-  $app.querySelector("SelectedParty").replaceWith(SelectedParty());
+  $app.querySelector("#party-list").appendChild(PartyList());
+  $app.querySelector("#selected").appendChild(SelectedParty());
+  $app.querySelector("#new-party").appendChild(NewPartyForm());
 }
 
 async function init() {
